@@ -1,0 +1,91 @@
+name: "lockscope Supply-Chain Audit"
+description: "Audit lockfile diffs for registry hijacks, downgrades, missing hashes, and typosquatting."
+author: "NgMinhLong"
+branding:
+  icon: "shield"
+  color: "blue"
+
+inputs:
+  mode:
+    description: "Run mode: git-diff or audit"
+    required: false
+    default: "git-diff"
+  path:
+    description: "Target file or directory (used when mode=audit)"
+    required: false
+    default: "."
+  base:
+    description: "Base Git ref (used when mode=git-diff)"
+    required: false
+    default: "HEAD~1"
+  head:
+    description: "Head Git ref (used when mode=git-diff)"
+    required: false
+    default: "HEAD"
+  format:
+    description: "Output format: text, markdown, json, sarif, github"
+    required: false
+    default: "github"
+  fail-on:
+    description: "Fail threshold: none, low, medium, high"
+    required: false
+    default: "high"
+  allow-hosts:
+    description: "Comma-separated private registry hostnames to allowlist"
+    required: false
+    default: ""
+  ignore-rules:
+    description: "Comma-separated rule IDs to ignore (e.g. LS007,LS008)"
+    required: false
+    default: ""
+  output-file:
+    description: "Optional file path to save the rendered report (e.g. lockscope.sarif)"
+    required: false
+    default: ""
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run lockscope
+      shell: bash
+      env:
+        PYTHONPATH: "${{ github.action_path }}/src"
+        LS_MODE: ${{ inputs.mode }}
+        LS_PATH: ${{ inputs.path }}
+        LS_BASE: ${{ inputs.base }}
+        LS_HEAD: ${{ inputs.head }}
+        LS_FORMAT: ${{ inputs.format }}
+        LS_FAIL_ON: ${{ inputs.fail-on }}
+        LS_ALLOW_HOSTS: ${{ inputs.allow-hosts }}
+        LS_IGNORE_RULES: ${{ inputs.ignore-rules }}
+        LS_OUTPUT_FILE: ${{ inputs.output-file }}
+      run: |
+        args=()
+        if [ "$LS_MODE" = "audit" ]; then
+          args+=("audit" "$LS_PATH")
+        else
+          args+=("git-diff" "--base" "$LS_BASE" "--head" "$LS_HEAD")
+        fi
+        args+=("--format" "$LS_FORMAT" "--fail-on" "$LS_FAIL_ON")
+
+        IFS=',' read -ra hosts <<< "$LS_ALLOW_HOSTS"
+        for h in "${hosts[@]}"; do
+          h_trimmed="$(echo "$h" | xargs)"
+          if [ -n "$h_trimmed" ]; then
+            args+=("--allow-host" "$h_trimmed")
+          fi
+        done
+
+        IFS=',' read -ra rules <<< "$LS_IGNORE_RULES"
+        for r in "${rules[@]}"; do
+          r_trimmed="$(echo "$r" | xargs)"
+          if [ -n "$r_trimmed" ]; then
+            args+=("--ignore-rule" "$r_trimmed")
+          fi
+        done
+
+        if [ -n "$LS_OUTPUT_FILE" ]; then
+          args+=("--output" "$LS_OUTPUT_FILE")
+        fi
+
+        python3 -m lockscope "${args[@]}"

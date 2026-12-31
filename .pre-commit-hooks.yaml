@@ -1,0 +1,7 @@
+- id: lockscope-audit
+  name: lockscope supply-chain audit
+  description: Audit lockfiles for untrusted registries, missing hashes, HTTP URLs, and typosquatting.
+  entry: lockscope audit --fail-on high
+  language: python
+  files: (^|/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|uv\.lock|poetry\.lock|Cargo\.lock|go\.sum|requirements([._-].+)?\.txt)$
+  pass_filenames: true
